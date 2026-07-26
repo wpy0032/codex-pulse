@@ -34,7 +34,22 @@ Codex Pulse 是一个原生 macOS 顶部菜单栏应用，用来查看本机 Cod
 xcode-select --install
 ```
 
-## 安装和运行
+## 下载和安装
+
+推荐普通用户直接下载 Release 安装包：
+
+1. 打开 [Releases 页面](https://github.com/wpy0032/codex-pulse/releases)
+2. 下载最新版本里的 `Codex-Pulse-v1.0.0.zip`
+3. 解压后得到 `Codex Pulse.app`
+4. 双击打开，或拖到“应用程序”文件夹后再打开
+
+第一次打开时，如果 macOS 提示应用来自未识别开发者，可以在“系统设置 → 隐私与安全性”中允许打开。
+
+启动后，Codex Pulse 会出现在 macOS 顶部菜单栏。点击菜单栏里的用量图标，就能展开详情页。
+
+## 从源码构建
+
+如果你想自己构建，可以克隆仓库：
 
 克隆仓库：
 
@@ -55,8 +70,6 @@ chmod +x scripts/build-app.sh
 ```bash
 open "dist/Codex Pulse.app"
 ```
-
-启动后，Codex Pulse 会出现在 macOS 顶部菜单栏。点击菜单栏里的用量图标，就能展开详情页。
 
 ## 使用方法
 
@@ -114,7 +127,7 @@ Codex Pulse 是本地优先工具：
 
 ### 可以直接下载安装包吗？
 
-当前仓库提供源码构建方式。你可以用 `scripts/build-app.sh` 在本机生成 `dist/Codex Pulse.app`。
+可以。请打开 [Releases 页面](https://github.com/wpy0032/codex-pulse/releases)，下载最新的 `Codex-Pulse-v1.0.0.zip`，解压后直接运行 `Codex Pulse.app`。
 
 ## 开发
 
@@ -140,7 +153,7 @@ scripts/                构建脚本
 
 ## 发布说明
 
-本地构建出来的应用使用 ad-hoc 签名，适合自己使用。如果要公开分发下载包，建议使用 Apple Developer 账号进行正式签名和 notarize。
+Release 中的应用使用 ad-hoc 签名，方便直接下载体验。它没有经过 Apple Developer ID notarize。首次打开如遇到 macOS 安全提示，请在“系统设置 → 隐私与安全性”中允许打开。
 
 ## English
 

@@ -4,6 +4,10 @@ Codex Pulse 是一个原生 macOS 顶部菜单栏应用，用来查看本机 Cod
 
 它直接读取 Codex 在本机生成的会话记录 `~/.codex/sessions`，不需要 API Key，不调用 OpenAI API，也不会上传任何数据。所有统计都在你的 Mac 本地完成。
 
+## 效果图
+
+![Codex Pulse 效果图](docs/images/codex-pulse-preview.png)
+
 ## 功能特点
 
 - 顶部菜单栏常驻显示用量百分比和进度圆环

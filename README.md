@@ -1,181 +1,94 @@
-# Codex Pulse
+# Agent Pulse
 
-Codex Pulse 是一个原生 macOS 顶部菜单栏应用，用来查看本机 Codex 的用量、限额和 Token 活动统计。
+Agent Pulse 是一个原生 macOS 菜单栏应用，统一监控本机所有 AI Agent 的额度用量。
 
-它直接读取 Codex 在本机生成的会话记录 `~/.codex/sessions`，不需要 API Key，不调用 OpenAI API，也不会上传任何数据。所有统计都在你的 Mac 本地完成。
+目前支持 **Codex**、**Qoder**、**WorkBuddy (CodeBuddy)** 三个 Agent——仅展示本机实际检测到的，未安装的自动隐藏。
 
-## 效果图
-
-![Codex Pulse 效果图](docs/images/codex-pulse-preview.png)
+![Agent Pulse 效果图](docs/images/agent-pulse-preview.png)
 
 ## 功能特点
 
-- 顶部菜单栏常驻显示用量百分比和进度圆环
-- 点击菜单栏图标打开小组件风格详情页
-- 显示当前 Codex 额度使用比例和重置时间
-- Token 用量统计：
-  - 累计 Token 数
-  - 峰值 Token 数
-  - 最长任务时长
-  - 当前连续使用天数
-  - 最长连续使用天数
-- Token 活动热力图，支持每日、每周、累计视图
-- 多套半透明玻璃风配色
-- 支持手动刷新和自动刷新
-- 支持开机启动
-- 本地统计缓存，启动后更快显示 Token 情况
+- **多 Agent 统一监控**：一个面板查看所有 Agent 额度
+- **真实数据**：
+  - Codex：读取 `~/.codex/sessions` JSONL，自动识别 Plus/Pro 订阅
+  - Qoder：本地解密 `state.vscdb`（safeStorage + 钥匙串），读取套餐 + 资源包额度
+  - WorkBuddy：实时调用 CodeBuddy 云端接口获取积分余额
+- **菜单栏常驻**：固定宽度环形图标 + 百分比/余额，随数值变色（绿 → 橙 → 红）
+- **Liquid Glass UI**：NSVisualEffectView 毛玻璃背景，深/浅色自动适配
+- **额度告警通知**：任一 Agent 超过 90% 时推送系统通知
+- **无感知刷新**：定时自动刷新，批量替换数据，面板无闪烁
+- **设置**：菜单栏显示模式、自动刷新间隔、开机启动、告警通知、配色切换
+- **数据源可视化**：设置页展示每个 Agent 的数据来源路径 + 订阅档位（自动识别）
+- **本地优先**：Codex/Qoder 完全本地读取，不上传任何数据
 
 ## 系统要求
 
-- macOS 14 或更高版本
-- 已安装 Xcode Command Line Tools
-- 本机已经运行过 Codex
-- `~/.codex/sessions` 目录中已有 Codex 会话 `.jsonl` 文件
-
-如果还没有安装 Xcode Command Line Tools，可以运行：
+- macOS 14 (Sonoma) 或更高版本
+- Xcode Command Line Tools
+- 本机至少安装并运行过以下任一 Agent：Codex / Qoder / WorkBuddy
 
 ```bash
 xcode-select --install
 ```
 
-## 下载和安装
+## 安装
 
-推荐普通用户直接下载 Release 安装包：
-
-1. 打开 [Releases 页面](https://github.com/wpy0032/codex-pulse/releases)
-2. 下载最新版本里的 `Codex-Pulse-v1.0.0.zip`
-3. 解压后得到 `Codex Pulse.app`
-4. 双击打开，或拖到“应用程序”文件夹后再打开
-
-第一次打开时，如果 macOS 提示应用来自未识别开发者，可以在“系统设置 → 隐私与安全性”中允许打开。
-
-启动后，Codex Pulse 会出现在 macOS 顶部菜单栏。点击菜单栏里的用量图标，就能展开详情页。
-
-## 从源码构建
-
-如果你想自己构建，可以克隆仓库：
-
-克隆仓库：
+### 从源码构建
 
 ```bash
 git clone https://github.com/wpy0032/codex-pulse.git
 cd codex-pulse
-```
-
-构建应用：
-
-```bash
 chmod +x scripts/build-app.sh
 ./scripts/build-app.sh
+open "dist/Agent Pulse.app"
 ```
 
-打开应用：
+构建产物在 `dist/Agent Pulse.app`，可拖入"应用程序"文件夹长期使用。
 
-```bash
-open "dist/Codex Pulse.app"
-```
+> 首次打开如遇 macOS 安全提示，前往「系统设置 → 隐私与安全性」允许打开。
 
 ## 使用方法
 
-- 查看用量：看顶部菜单栏里的百分比和进度圆环。
-- 查看详情：点击菜单栏图标，打开 Codex Pulse 面板。
-- 刷新数据：点击面板右上角刷新按钮。
-- 切换统计视图：在 Token 统计里选择“每日 / 每周 / 累计”。
-- 切换配色：点击底部的彩色圆点。
-- 开机启动：打开底部“开机启动”开关。
-- 隐藏窗口：从 Dock 退出时，只会隐藏前台窗口，菜单栏应用继续运行。
-- 完全退出：在详情页右下角更多菜单里选择“彻底退出 Codex Pulse”。
+- **查看额度**：看菜单栏环形图标 + 百分比
+- **打开面板**：点击菜单栏图标
+- **切换显示**：设置页选择「最紧张额度 / 仅 Codex / 仅 Qoder / 仅 WorkBuddy」
+- **手动刷新**：面板右上角刷新按钮
+- **退出**：面板底部「退出」或 Cmd+Q
 
 ## 数据来源
 
-Codex 会把本机会话记录写入：
+| Agent | 来源 | 联网 |
+|---|---|---|
+| Codex | `~/.codex/sessions/*.jsonl` 的 `token_count` 事件 | 否 |
+| Qoder | `~/Library/Application Support/Qoder/User/globalStorage/state.vscdb`（safeStorage 加密，经钥匙串解密） | 否 |
+| WorkBuddy | `POST https://www.codebuddy.cn/v2/billing/meter/get-user-resource`（Token 从本地日志解析） | 是 |
+
+## 项目结构
 
 ```text
-~/.codex/sessions
+App/                          应用图标 + Info.plist
+Sources/CodexAmount/
+  AgentUsage.swift            统一数据模型 + AgentUsageReader 协议
+  CodexUsageReader.swift      Codex JSONL 解析器
+  CodexAgentReader.swift      Codex → AgentUsage 适配器
+  QoderUsageReader.swift      Qoder safeStorage 解密 + 额度读取
+  WorkBuddyUsageReader.swift  WorkBuddy 云端接口 + Token 解析
+  SafeStorage.swift           钥匙串 + PBKDF2 + AES 解密工具
+  SQLiteReader.swift          只读 SQLite 查询工具
+  UsageStore.swift            多 Reader 聚合 + 刷新 + 告警
+  UsageView.swift             SwiftUI Liquid Glass UI
+  CodexAmountApp.swift        App 入口 + 菜单栏 + 窗口管理
+  UsageModels.swift           Codex 专用解析模型（保留兼容）
+scripts/build-app.sh          一键打包脚本
+prototype/                    HTML 高保真原型（开发参考）
 ```
-
-Codex Pulse 会扫描这些 `.jsonl` 文件中的 `token_count` 事件，并提取：
-
-- 最新额度使用比例
-- 额度重置时间
-- Token 总量
-- 每日 Token 活动
-- 任务时长
-- 连续使用天数
-
-为了加快启动速度，应用会在本机 Application Support 目录中保存一份派生统计缓存。缓存只包含统计结果，不会上传到任何地方。
 
 ## 隐私说明
 
-Codex Pulse 是本地优先工具：
-
+- Codex / Qoder 数据：完全本地读取，不联网
+- WorkBuddy 余额：需联网调用 CodeBuddy 接口（使用本地已登录 Token，不额外采集凭据）
+- 不上传任何会话日志 / Token 数据
 - 不需要 API Key
-- 不调用 OpenAI API
-- 不上传 Codex 会话日志
-- 不连接任何服务器
-- 只读取本机 Codex 会话文件
-
-## 常见问题
-
-### 为什么没有显示数据？
-
-请确认你已经在本机运行过 Codex，并且 `~/.codex/sessions` 目录下有 `.jsonl` 会话文件。
-
-### 为什么第一次统计会慢一点？
-
-第一次生成 Token 统计时需要扫描历史会话文件。生成后会写入本地缓存，下次启动会更快显示。
-
-### Dock 退出后为什么菜单栏还在？
-
-这是设计行为。Dock 退出只隐藏前台窗口，菜单栏监控继续运行。需要完全退出时，请在详情页更多菜单里选择“彻底退出 Codex Pulse”。
-
-### 可以直接下载安装包吗？
-
-可以。请打开 [Releases 页面](https://github.com/wpy0032/codex-pulse/releases)，下载最新的 `Codex-Pulse-v1.0.0.zip`，解压后直接运行 `Codex Pulse.app`。
-
-## 开发
-
-执行 release 构建：
-
-```bash
-swift build -c release
-```
-
-打包 `.app`：
-
-```bash
-./scripts/build-app.sh
-```
-
-项目结构：
-
-```text
-App/                    应用元数据和图标
-Sources/CodexAmount/    Swift 源码
-scripts/                构建脚本
-```
-
-## 发布说明
-
-Release 中的应用使用 ad-hoc 签名，方便直接下载体验。它没有经过 Apple Developer ID notarize。首次打开如遇到 macOS 安全提示，请在“系统设置 → 隐私与安全性”中允许打开。
-
-## English
-
-Codex Pulse is a native macOS menu bar app for monitoring local Codex usage.
-
-It reads Codex session files from `~/.codex/sessions`, shows your current rate-limit usage in the menu bar, and opens a compact widget-style dashboard with token statistics and activity history.
-
-No API key is required. No network request is made by the app. Your usage data stays on your Mac.
-
-Quick start:
-
-```bash
-git clone https://github.com/wpy0032/codex-pulse.git
-cd codex-pulse
-chmod +x scripts/build-app.sh
-./scripts/build-app.sh
-open "dist/Codex Pulse.app"
-```
 
 ## License
 

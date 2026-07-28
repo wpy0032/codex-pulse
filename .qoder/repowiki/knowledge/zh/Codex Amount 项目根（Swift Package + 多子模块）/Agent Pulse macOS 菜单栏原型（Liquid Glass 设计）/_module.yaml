@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: web_prototype
+title: Agent Pulse macOS 菜单栏原型（Liquid Glass 设计）
+scope:
+    - prototype/
+source_files: []
+depends_on: []
+related_to: []

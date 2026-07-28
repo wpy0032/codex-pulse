@@ -63,32 +63,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func installStatusItem(store: UsageStore) {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // 固定宽度，使图标 + 数字的菜单栏占位不因 1% / 100% / 余额长短而变化。
+        let item = NSStatusBar.system.statusItem(withLength: 50)
         statusItem = item
 
         guard let button = item.button else { return }
         button.image = progressImage(usedPercent: 0)
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: 12.5, weight: .bold)
+        button.alignment = .left
         button.title = "…"
-        button.toolTip = "Codex Pulse 正在读取"
+        button.toolTip = "Agent Pulse 正在读取"
         button.target = self
         button.action = #selector(statusItemClicked)
 
         Publishers.CombineLatest4(
-            store.$snapshot,
+            store.$agents,
             store.$errorMessage,
             store.$isRefreshing,
-            store.$lastSyncedAt
+            store.$menubarMode
         )
-            .receive(on: RunLoop.main)
-            .sink { [weak self] snapshot, error, isRefreshing, lastSyncedAt in
-                self?.updateStatusItem(
-                    snapshot: snapshot,
-                    error: error,
-                    isRefreshing: isRefreshing,
-                    lastSyncedAt: lastSyncedAt
-                )
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, _, _, _ in
+                self?.updateStatusItem()
             }
             .store(in: &cancellables)
     }
@@ -96,30 +93,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func installDashboardWindow(store: UsageStore) {
         let content = NSHostingController(rootView: UsageView(store: store))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 430, height: 430),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            contentRect: NSRect(x: 0, y: 0, width: 350, height: 430),
+            styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "Codex Pulse"
         window.isOpaque = false
         window.backgroundColor = .clear
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        window.minSize = NSSize(width: 430, height: 430)
         window.contentViewController = content
+        window.setContentSize(NSSize(width: 350, height: 430))
+        window.minSize = NSSize(width: 350, height: 430)
+        window.maxSize = NSSize(width: 350, height: 430)
         window.isReleasedWhenClosed = false
         window.center()
         dashboardWindow = window
     }
 
     private func installDetailsPopover(store: UsageStore) {
+        let content = NSHostingController(rootView: UsageView(store: store))
         let popover = NSPopover()
-        popover.contentSize = NSSize(width: 430, height: 430)
+        popover.contentSize = NSSize(width: 350, height: 430)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: UsageView(store: store))
+        popover.contentViewController = content
         detailsPopover = popover
     }
 
@@ -134,38 +134,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             .store(in: &cancellables)
     }
 
-    private func updateStatusItem(
-        snapshot: UsageSnapshot?,
-        error: String?,
-        isRefreshing: Bool,
-        lastSyncedAt: Date?
-    ) {
-        guard let button = statusItem?.button else { return }
-        if let snapshot {
-            let percent = snapshot.mostUsedPercent.formatted(
-                .number.precision(.fractionLength(0))
-            )
-            button.image = progressImage(usedPercent: snapshot.mostUsedPercent)
-            button.title = "\(percent)%"
-            let syncText = lastSyncedAt.map {
+    private func updateStatusItem() {
+        guard let button = statusItem?.button, let store else { return }
+        let isRefreshing = store.isRefreshing
+
+        if !store.agents.isEmpty {
+            // 环形图标随数值变色/变填充；状态栏项宽度固定（见 installStatusItem），不因数字长短而跳动。
+            let ringPercent = store.menubarPercent ?? store.worst?.percent ?? 0
+            button.image = progressImage(usedPercent: ringPercent)
+            button.title = store.menubarTitle
+            let syncText = store.lastSyncedAt.map {
                 "，同步于 \($0.formatted(.relative(presentation: .named)))"
             } ?? ""
             button.toolTip = isRefreshing
-                ? "Codex Pulse：正在同步"
-                : "Codex Pulse：已用 \(percent)%\(syncText)"
-        } else if error != nil {
-            button.image = NSImage(
-                systemSymbolName: "exclamationmark.circle",
-                accessibilityDescription: "Codex Pulse 读取失败"
-            )
+                ? "Agent Pulse：正在同步"
+                : "Agent Pulse：\(store.menubarTitle)\(syncText)"
+        } else if store.errorMessage != nil {
+            button.image = progressImage(usedPercent: 0)
             button.title = "—"
             button.toolTip = isRefreshing
-                ? "Codex Pulse：正在同步"
-                : "Codex Pulse 暂不可用，点击查看详情"
+                ? "Agent Pulse：正在同步"
+                : "Agent Pulse 暂不可用，点击查看详情"
         } else {
             button.image = progressImage(usedPercent: 0)
             button.title = "…"
-            button.toolTip = "Codex Pulse 正在读取"
+            button.toolTip = "Agent Pulse 正在读取"
         }
     }
 
@@ -184,17 +177,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         let image = NSImage(size: size, flipped: false) { _ in
             let center = NSPoint(x: size.width / 2, y: size.height / 2)
-            let radius: CGFloat = 6.25
+            let radius: CGFloat = 6.6
 
+            // 背景轨道环（细、低对比）
             let track = NSBezierPath()
-            track.appendArc(
-                withCenter: center,
-                radius: radius,
-                startAngle: 0,
-                endAngle: 360
-            )
-            track.lineWidth = 3.1
-            NSColor.labelColor.withAlphaComponent(0.48).setStroke()
+            track.appendArc(withCenter: center, radius: radius, startAngle: 0, endAngle: 360)
+            track.lineWidth = 2.4
+            NSColor.labelColor.withAlphaComponent(0.25).setStroke()
             track.stroke()
 
             if clamped > 0 {
@@ -206,31 +195,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     endAngle: 90 - CGFloat(clamped / 100 * 360),
                     clockwise: true
                 )
-                progress.lineWidth = 3.2
                 progress.lineCapStyle = .round
 
-                // A contrasting under-stroke keeps the colored progress visible
-                // on both light and dark/translucent menu bars.
-                progress.lineWidth = 4.6
-                NSColor.windowBackgroundColor.withAlphaComponent(0.95).setStroke()
+                // 软底描边，保证彩色弧在亮/暗菜单栏上都清晰。
+                progress.lineWidth = 3.8
+                NSColor.windowBackgroundColor.withAlphaComponent(0.9).setStroke()
                 progress.stroke()
 
-                progress.lineWidth = 3.2
+                progress.lineWidth = 2.6
                 tint.setStroke()
                 progress.stroke()
             }
-
-            let dotRect = NSRect(
-                x: center.x - 1.5,
-                y: center.y - 1.5,
-                width: 3,
-                height: 3
-            )
-            tint.setFill()
-            NSBezierPath(ovalIn: dotRect).fill()
             return true
         }
-        image.accessibilityDescription = "Codex 已用 \(Int(clamped.rounded()))%"
+        image.accessibilityDescription = "Agent Pulse 已用 \(Int(clamped.rounded()))%"
         image.isTemplate = false
         return image
     }

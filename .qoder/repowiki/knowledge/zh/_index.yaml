@@ -1,0 +1,39 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: main
+nodes_managed: true
+exported_at: "2026-07-28T02:31:48Z"
+modules:
+    "":
+        dir_name: Codex Amount 项目根（Swift Package + 多子模块）
+        title: Codex Amount 项目根（Swift Package + 多子模块）
+        scope:
+            - README.md
+            - .gitignore
+            - Package.swift
+            - LICENSE
+        source_files: []
+        children:
+            - codex_amount_app
+            - web_prototype
+        depends_on: []
+        related_to: []
+    codex_amount_app:
+        dir_name: Codex Pulse 用量监控与状态栏应用
+        title: Codex Pulse 用量监控与状态栏应用
+        scope:
+            - Sources/CodexAmount/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    web_prototype:
+        dir_name: Agent Pulse macOS 菜单栏原型（Liquid Glass 设计）
+        title: Agent Pulse macOS 菜单栏原型（Liquid Glass 设计）
+        scope:
+            - prototype/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []

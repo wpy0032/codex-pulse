@@ -1,6 +1,6 @@
 import Foundation
 
-struct CodexUsageReader {
+struct CodexUsageReader: @unchecked Sendable {
     private let sessionsURL: URL
     private let fileManager: FileManager
     private let maxFilesToInspect = 80

@@ -1,806 +1,592 @@
 import AppKit
 import SwiftUI
 
-struct UsageView: View {
-    @ObservedObject var store: UsageStore
-    @AppStorage("selectedTheme") private var selectedThemeID = UsageTheme.ocean.rawValue
-    @AppStorage("usageStatisticsMode") private var statisticsModeID = UsageStatisticsMode.daily.rawValue
+// MARK: - 颜色与工具
 
-    private var theme: UsageTheme {
-        UsageTheme(rawValue: selectedThemeID) ?? .ocean
+private enum Palette {
+    static let accent = Color(red: 0.35, green: 0.62, blue: 1.0)
+    static let ok = Color(red: 0.20, green: 0.78, blue: 0.35)      // iOS systemGreen
+    static let warn = Color(red: 1.0, green: 0.58, blue: 0.0)      // iOS systemOrange
+    static let danger = Color(red: 1.0, green: 0.23, blue: 0.19)   // iOS systemRed
+
+    static func tint(_ percent: Double) -> Color {
+        switch percent {
+        case 90...: return danger
+        case 65...: return warn
+        default: return ok
+        }
     }
+}
+
+private func pct(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(0)))
+}
+
+private func moodText(_ percent: Double) -> String {
+    switch percent {
+    case 90...: return "额度告急，注意节流"
+    case 65...: return "用量偏高，留意重置"
+    default: return "运行状态稳定"
+    }
+}
+
+/// 环形进度。
+private struct RingView: View {
+    let percent: Double
+    var size: CGFloat = 92
+    var lineWidth: CGFloat = 8
 
     var body: some View {
         ZStack {
-            background
+            Circle().stroke(Color.primary.opacity(0.12), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: max(0.004, min(1, percent / 100)))
+                .stroke(Palette.tint(percent),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.spring(response: 0.6, dampingFraction: 0.85), value: percent)
+        }
+        .frame(width: size, height: size)
+    }
+}
 
-            VStack(spacing: 0) {
-                header
-                glassDivider
+/// 真实应用图标（已安装则用系统图标），Codex 用 SF 符号。
+private struct AgentIcon: View {
+    let id: AgentID
+    var side: CGFloat = 34
 
-                Group {
-                    if let snapshot = store.snapshot {
-                        ScrollView {
-                            VStack(spacing: 12) {
-                                hero(snapshot: snapshot)
-
-                                if let statistics = snapshot.statistics {
-                                    StatisticsCard(
-                                        statistics: statistics,
-                                        theme: theme,
-                                        selectedModeID: $statisticsModeID
-                                    )
-                                }
-
-                                ForEach(snapshot.windows) { window in
-                                    LimitCard(window: window, theme: theme)
-                                }
-                            }
-                            .padding(12)
-                        }
-                        .scrollIndicators(.hidden)
-                    } else if let error = store.errorMessage {
-                        ContentUnavailableView(
-                            "暂无用量数据",
-                            systemImage: "gauge.with.dots.needle.0percent",
-                            description: Text(error)
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(20)
-                    } else {
-                        ProgressView("正在读取 Codex Pulse…")
-                            .controlSize(.small)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+    var body: some View {
+        Group {
+            if let image = Self.appImage(for: id) {
+                Image(nsImage: image).resizable()
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: side * 0.26, style: .continuous)
+                        .fill(Color.black)
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .font(.system(size: side * 0.42, weight: .bold))
+                        .foregroundStyle(.white)
                 }
-
-                glassDivider
-                footer
             }
         }
-        .frame(
-            minWidth: 430,
-            idealWidth: 430,
-            maxWidth: .infinity,
-            minHeight: 430,
-            idealHeight: 430,
-            maxHeight: .infinity
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: selectedThemeID)
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
     }
 
-    private var background: some View {
-        ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-
-            LinearGradient(
-                colors: theme.backdrop,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            AngularGradient(
-                colors: theme.aura,
-                center: .center,
-                startAngle: .degrees(28),
-                endAngle: .degrees(388)
-            )
-            .opacity(0.34)
-            .blur(radius: 26)
-            .scaleEffect(1.25)
-
-            LinearGradient(
-                colors: [
-                    .white.opacity(0.24),
-                    .clear,
-                    .black.opacity(0.10)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+    private static func appImage(for id: AgentID) -> NSImage? {
+        switch id {
+        case .codex:
+            // Codex 使用打包内置的 OpenAI logo（黑底白 logo）。
+            if let url = Bundle.main.url(forResource: "codex", withExtension: "png") {
+                return NSImage(contentsOf: url)
+            }
+            return nil
+        case .qoder:
+            return appIcon(atPath: "/Applications/Qoder.app")
+        case .workbuddy:
+            return appIcon(atPath: "/Applications/WorkBuddy.app")
         }
-        .allowsHitTesting(false)
     }
 
-    private var glassDivider: some View {
-        Rectangle()
-            .fill(
-                LinearGradient(
-                    colors: [.clear, .white.opacity(0.26), .clear],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-            .frame(height: 1)
+    private static func appIcon(atPath path: String) -> NSImage? {
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        return NSWorkspace.shared.icon(forFile: path)
+    }
+}
+
+// MARK: - 主视图
+
+struct UsageView: View {
+    @ObservedObject var store: UsageStore
+
+    private enum Route: Equatable {
+        case home
+        case detail(AgentID)
+        case settings
+    }
+    @State private var route: Route = .home
+    @State private var spinning = false
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            VisualEffectView(material: .hudWindow, blending: .behindWindow)
+                .ignoresSafeArea()
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    switch route {
+                    case .home: homePage
+                    case .detail(let id): detailPage(id)
+                    case .settings: settingsPage
+                    }
+                }
+                .padding(14)
+                .frame(width: 350)
+            }
+        }
+        .frame(width: 350, height: 430)
+    }
+
+    // MARK: 总览
+
+    private var homePage: some View {
+        VStack(spacing: 12) {
+            header
+            if store.agents.isEmpty {
+                emptyState
+            } else {
+                heroCard
+                agentListCard
+            }
+            footer
+        }
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 11) {
             ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(theme.iconGradient)
-                    .shadow(color: theme.primary.opacity(0.34), radius: 12, y: 6)
-
-                Image(systemName: "command")
-                    .font(.system(size: 17, weight: .black))
-                    .foregroundStyle(.white)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.white)
+                Image(systemName: "waveform.path.ecg")
+                    .font(.system(size: 21, weight: .bold))
+                    .foregroundStyle(.black)
             }
-            .frame(width: 34, height: 34)
-            .overlay {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(.white.opacity(0.36), lineWidth: 1)
-            }
+            .frame(width: 44, height: 44)
+            .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Codex Pulse")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                if store.isRefreshing {
-                    Text("正在同步…")
-                        .font(.caption)
-                        .foregroundStyle(theme.primary)
-                } else if let date = store.lastSyncedAt {
-                    Text("同步于 \(date.formatted(.relative(presentation: .named)))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("仅使用本机数据")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Agent Pulse").font(.system(size: 20, weight: .bold))
+                Text(syncText).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            iconButton("arrow.clockwise") {
+                spinning = true
+                store.refresh()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { spinning = false }
+            }
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .animation(spinning ? .linear(duration: 0.9) : .default, value: spinning)
+            iconButton("gearshape.fill") { withAnimation(.spring(response: 0.35)) { route = .settings } }
+        }
+    }
+
+    private var heroCard: some View {
+        Group {
+            if let worst = store.worst {
+                let percent = worst.percent
+                let quota = worst.agent.headlineQuota
+                HStack(spacing: 16) {
+                    ZStack {
+                        RingView(percent: percent, size: 92, lineWidth: 8)
+                        Text("\(pct(percent))%").font(.system(size: 22, weight: .bold))
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("最紧张额度 · \(worst.agent.name.uppercased())")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.accent)
+                        Text(moodText(percent)).font(.system(size: 18, weight: .bold))
+                        if let quota {
+                            Text("\(quota.name) 已用 \(pct(percent))% · \(quota.detail)")
+                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
+                .glassCard()
+            } else if let first = store.agents.first(where: { $0.headlineQuota?.creditsText != nil }) {
+                // 无百分比额度时（只有余额型），展示第一个余额
+                HStack(spacing: 16) {
+                    AgentIcon(id: first.id, side: 56)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(first.name.uppercased())
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.accent)
+                        Text(first.headlineQuota?.creditsText ?? "—")
+                            .font(.system(size: 24, weight: .bold))
+                        Text(first.headlineQuota?.name ?? "余额")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
+                .glassCard()
+            }
+        }
+    }
+
+    private var agentListCard: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(store.agents.enumerated()), id: \.element.id) { index, agent in
+                Button {
+                    withAnimation(.spring(response: 0.35)) { route = .detail(agent.id) }
+                } label: {
+                    agentRow(agent)
+                }
+                .buttonStyle(.plain)
+                if index < store.agents.count - 1 {
+                    Divider().padding(.leading, 60)
                 }
             }
+        }
+        .padding(.vertical, 4)
+        .glassCard()
+    }
 
-            Spacer()
-
-            Button {
-                store.refresh(forceStatistics: true)
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 13, weight: .bold))
-                    .rotationEffect(store.isRefreshing ? .degrees(360) : .zero)
-                    .animation(
-                        store.isRefreshing
-                            ? .linear(duration: 0.8).repeatForever(autoreverses: false)
-                            : .default,
-                        value: store.isRefreshing
-                    )
-                    .frame(width: 30, height: 30)
-                    .glassButton()
+    private func agentRow(_ agent: AgentUsage) -> some View {
+        HStack(spacing: 12) {
+            AgentIcon(id: agent.id, side: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(agent.name).font(.system(size: 15, weight: .semibold))
+                Text(agent.subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .buttonStyle(.plain)
-            .disabled(store.isRefreshing)
-            .help("刷新")
+            Spacer(minLength: 8)
+            meter(agent)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
+        .contentShape(Rectangle())
     }
 
-    private func hero(snapshot: UsageSnapshot) -> some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RingProgress(
-                    value: snapshot.mostUsedPercent / 100,
-                    theme: theme
-                )
-                Text("\(snapshot.mostUsedPercent.formatted(.number.precision(.fractionLength(0))))")
-                    .font(.system(size: 21, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(theme.primary)
+    @ViewBuilder
+    private func meter(_ agent: AgentUsage) -> some View {
+        let rated = agent.quotas.filter { $0.usedPercent != nil }
+        if !rated.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(rated) { quota in
+                    RingView(percent: quota.usedPercent ?? 0, size: 24, lineWidth: 3.2)
+                }
+                if let top = rated.map({ $0.usedPercent ?? 0 }).max() {
+                    Text("\(pct(top))%").font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Palette.tint(top))
+                        .frame(width: 42, alignment: .trailing)
+                }
             }
-            .frame(width: 58, height: 58)
+        } else if let credits = agent.headlineQuota?.creditsText {
+            Text(credits).font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Palette.accent)
+        } else {
+            Text("—").foregroundStyle(.secondary)
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("总览")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Text(snapshot.mostUsedPercent >= 90 ? "额度很紧张" : "运行状态稳定")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                Text(heroSubtitle(snapshot: snapshot))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+    // MARK: 详情
+
+    private func detailPage(_ id: AgentID) -> some View {
+        let agent = store.agents.first(where: { $0.id == id })
+        return VStack(spacing: 12) {
+            navBar(title: agent?.name ?? id.displayName)
+            if let agent {
+                VStack(spacing: 12) {
+                    HStack(spacing: 14) {
+                        AgentIcon(id: agent.id, side: 52)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(agent.name).font(.system(size: 18, weight: .bold))
+                            if let plan = agent.plan {
+                                HStack(spacing: 5) {
+                                    Text(plan).font(.system(size: 12, weight: .semibold))
+                                    if agent.planAutoDetected {
+                                        Text("自动识别").font(.system(size: 11))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer()
+                    }
+                    .padding(16).glassCard()
+
+                    ForEach(agent.quotas) { quota in
+                        quotaCard(quota)
+                    }
+
+                    if let note = agent.note {
+                        Label(note, systemImage: "info.circle")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14).glassCard()
+                    }
+
+                    Button {
+                        store.openSource(for: agent)
+                    } label: {
+                        HStack {
+                            Image(systemName: agent.needsNetwork ? "safari" : "folder")
+                            Text(agent.source).font(.system(size: 12)).lineLimit(1)
+                            Spacer()
+                            Image(systemName: "arrow.up.right")
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(14).glassCard()
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .glassCard(accent: theme.primary, cornerRadius: 16)
     }
 
-    private func heroSubtitle(snapshot: UsageSnapshot) -> String {
-        guard let reset = snapshot.windows.compactMap(\.resetsAt).min() else {
-            return "显示本机 Codex 最近一次用量记录"
+    private func quotaCard(_ quota: AgentQuota) -> some View {
+        HStack(spacing: 14) {
+            if let percent = quota.usedPercent {
+                ZStack {
+                    RingView(percent: percent, size: 54, lineWidth: 5)
+                    Text("\(pct(percent))%").font(.system(size: 13, weight: .bold))
+                }
+            } else {
+                VStack(spacing: 2) {
+                    Text(quota.creditsText ?? "—").font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Palette.accent)
+                }
+                .frame(width: 54)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(quota.name).font(.system(size: 15, weight: .semibold))
+                Text(quota.detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
-        return "\(reset.formatted(.relative(presentation: .numeric)))后有额度重置"
+        .padding(16).glassCard()
+    }
+
+    // MARK: 设置
+
+    private var settingsPage: some View {
+        VStack(spacing: 12) {
+            navBar(title: "设置")
+            VStack(spacing: 0) {
+                settingRow(icon: "menubar.rectangle", tint: Palette.accent, title: "菜单栏显示") {
+                    Picker("", selection: menubarBinding) {
+                        Text("最紧张额度 %").tag(MenubarMode.worst)
+                        ForEach(store.menubarAgentChoices) { agent in
+                            Text("仅 \(agent.name)").tag(MenubarMode.agent(agent.id))
+                        }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                Divider().padding(.leading, 56)
+                settingRow(icon: "arrow.clockwise", tint: Palette.ok, title: "自动刷新") {
+                    Picker("", selection: intervalBinding) {
+                        Text("每 10 秒").tag(TimeInterval(10))
+                        Text("每 30 秒").tag(TimeInterval(30))
+                        Text("每 60 秒").tag(TimeInterval(60))
+                    }
+                    .labelsHidden().fixedSize()
+                }
+                Divider().padding(.leading, 56)
+                settingRow(icon: "power", tint: Palette.warn, title: "开机启动") {
+                    Toggle("", isOn: launchBinding).labelsHidden()
+                }
+                Divider().padding(.leading, 56)
+                settingRow(icon: "exclamationmark.triangle.fill", tint: Palette.danger, title: "额度告警通知") {
+                    Toggle("", isOn: alertsBinding).labelsHidden()
+                }
+                Divider().padding(.leading, 56)
+                settingRow(icon: "paintpalette.fill", tint: Color(red: 0.35, green: 0.34, blue: 0.84), title: "配色") {
+                    Picker("", selection: appearanceBinding) {
+                        Text("跟随系统").tag(AppearancePref.system)
+                        Text("浅色").tag(AppearancePref.light)
+                        Text("深色").tag(AppearancePref.dark)
+                    }
+                    .labelsHidden().fixedSize()
+                }
+            }
+            .padding(.vertical, 4).glassCard()
+
+            Text("任一 Agent 超过 90% 时发系统通知提醒")
+                .font(.system(size: 11)).foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            dataSourceCard
+
+            if let error = store.launchAtLoginError {
+                Text(error).font(.system(size: 11)).foregroundStyle(Palette.danger)
+            }
+
+            Button(role: .destructive) {
+                NotificationCenter.default.post(name: .codexAmountFullQuit, object: nil)
+            } label: {
+                Text("退出 Agent Pulse").frame(maxWidth: .infinity)
+                    .padding(.vertical, 10).glassCard()
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+            Text("本地统计 · 数据均来自本机真实来源")
+                .font(.system(size: 11)).foregroundStyle(.tertiary)
+        }
+    }
+
+    private var dataSourceCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("数据源与订阅档位")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
+            ForEach(Array(store.agents.enumerated()), id: \.element.id) { index, agent in
+                HStack(spacing: 12) {
+                    AgentIcon(id: agent.id, side: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(agent.name).font(.system(size: 14, weight: .semibold))
+                        Text(agent.source).font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    if let plan = agent.plan {
+                        HStack(spacing: 5) {
+                            Circle().fill(Palette.ok).frame(width: 7, height: 7)
+                            Text(agent.planAutoDetected ? "\(plan) · 自动识别" : plan)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.ok)
+                        }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                if index < store.agents.count - 1 {
+                    Divider().padding(.leading, 60)
+                }
+            }
+        }
+        .padding(.bottom, 4).glassCard()
+    }
+
+    private func settingRow<Trailing: View>(
+        icon: String, tint: Color, title: String,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint)
+                Image(systemName: icon).font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 30, height: 30)
+            Text(title).font(.system(size: 14, weight: .medium))
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 9)
+    }
+
+    // MARK: 公共组件
+
+    private func navBar(title: String) -> some View {
+        ZStack {
+            Text(title).font(.system(size: 16, weight: .semibold))
+            HStack {
+                Button {
+                    withAnimation(.spring(response: 0.35)) { route = .home }
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left")
+                        Text("总览")
+                    }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Palette.accent)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+        }
+        .padding(.bottom, 2)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "sparkles.rectangle.stack")
+                .font(.system(size: 34)).foregroundStyle(.secondary)
+            Text(store.errorMessage ?? "未检测到任何 Agent")
+                .font(.system(size: 13)).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(28).glassCard()
     }
 
     private var footer: some View {
-        VStack(spacing: 10) {
-            if let error = store.launchAtLoginError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        HStack {
+            Text("本地统计 · 不上传任何数据")
+            Spacer()
+            Button("退出") {
+                NotificationCenter.default.post(name: .codexAmountFullQuit, object: nil)
             }
-
-            HStack(spacing: 8) {
-                ForEach(UsageTheme.allCases) { option in
-                    Button {
-                        selectedThemeID = option.rawValue
-                    } label: {
-                        ThemeSwatch(theme: option, isSelected: option == theme)
-                    }
-                    .buttonStyle(.plain)
-                    .help(option.title)
-                }
-
-                Spacer()
-
-                Toggle("开机启动", isOn: Binding(
-                    get: { store.isLaunchAtLoginEnabled },
-                    set: { store.setLaunchAtLogin($0) }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(theme.primary)
-
-                Menu {
-                    Button("打开数据目录") {
-                        store.openSessionsFolder()
-                    }
-                    Divider()
-                    Button("彻底退出 Codex Pulse") {
-                        NotificationCenter.default.post(name: .codexAmountFullQuit, object: nil)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .bold))
-                        .frame(width: 30, height: 26)
-                        .glassButton()
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-            }
+            .buttonStyle(.plain).foregroundStyle(Palette.accent)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(.ultraThinMaterial)
-    }
-}
-
-private struct LimitCard: View {
-    let window: LimitWindow
-    let theme: UsageTheme
-
-    private var tint: Color {
-        switch window.usedPercent {
-        case 90...: return .red
-        case 65...: return .orange
-        default: return theme.primary
-        }
+        .font(.system(size: 11)).foregroundStyle(.tertiary)
+        .padding(.top, 2)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .center) {
-                Label(window.name, systemImage: "clock.arrow.circlepath")
-                    .font(.subheadline.weight(.semibold))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.primary)
-                Spacer()
-                Text("\(window.usedPercent.formatted(.number.precision(.fractionLength(0))))%")
-                    .font(.title3.monospacedDigit().weight(.heavy))
-                    .foregroundStyle(tint)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(tint.opacity(0.15), in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.20)))
-            }
-
-            GlassProgressBar(value: window.normalizedProgress, tint: tint, theme: theme)
-
-            HStack(spacing: 6) {
-                Label(
-                    "剩余 \(window.remainingPercent.formatted(.number.precision(.fractionLength(0))))%",
-                    systemImage: "battery.75percent"
-                )
-                Spacer()
-                if let reset = window.resetsAt {
-                    Label(
-                        "\(reset.formatted(.relative(presentation: .numeric)))重置",
-                        systemImage: "arrow.counterclockwise"
-                    )
-                    .help("重置时间：\(reset.formatted(date: .abbreviated, time: .shortened))")
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
-        .padding(12)
-        .glassCard(accent: tint, cornerRadius: 16)
-    }
-}
-
-private struct StatisticsCard: View {
-    let statistics: UsageStatistics
-    let theme: UsageTheme
-    @Binding var selectedModeID: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                Label("Token 统计", systemImage: "chart.xyaxis.line")
-                    .font(.subheadline.weight(.semibold))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.primary)
-
-                Spacer()
-
-                Picker("", selection: $selectedModeID) {
-                    ForEach(UsageStatisticsMode.allCases) { mode in
-                        Text(mode.title).tag(mode.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 138)
-                .controlSize(.small)
-            }
-
-            VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    ForEach(Array(metrics.prefix(3).enumerated()), id: \.offset) { _, metric in
-                        statItem(value: metric.value, title: metric.title)
-                    }
-                }
-
-                HStack(spacing: 6) {
-                    ForEach(Array(metrics.suffix(2).enumerated()), id: \.offset) { _, metric in
-                        statItem(value: metric.value, title: metric.title)
-                    }
-                }
-            }
-            .padding(8)
-            .background(.black.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(.white.opacity(0.10))
-            }
-
-            TokenHeatmap(
-                statistics: statistics,
-                mode: UsageStatisticsMode(rawValue: selectedModeID) ?? .daily,
-                theme: theme
-            )
-        }
-        .padding(12)
-        .glassCard(accent: theme.secondary, cornerRadius: 16)
-    }
-
-    private var metrics: [(value: String, title: String)] {
-        [
-            (formattedTokenCount(statistics.totalTokens), "累计 Token 数"),
-            (formattedTokenCount(statistics.peakTokens), "峰值 Token 数"),
-            (formattedDuration(statistics.longestTaskDuration), "最长任务时长"),
-            ("\(statistics.currentStreakDays) 天", "当前连续天数"),
-            ("\(statistics.longestStreakDays) 天", "最长连续天数")
-        ]
-    }
-
-    private func statItem(value: String, title: String) -> some View {
-        VStack(spacing: 3) {
-            Text(value)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .monospacedDigit()
+    private func iconButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.58)
-            Text(title)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.72)
+                .frame(width: 34, height: 34)
+                .background(.ultraThinMaterial, in: Circle())
         }
-        .frame(maxWidth: .infinity, minHeight: 42)
-        .multilineTextAlignment(.center)
-        .padding(.vertical, 5)
-        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.white.opacity(0.08))
-        }
+        .buttonStyle(.plain)
     }
 
-    private func formattedTokenCount(_ value: Int) -> String {
-        if value >= 100_000_000 {
-            return "\((Double(value) / 100_000_000).formattedDecimal(maxDigits: 1))亿"
-        }
-        if value >= 10_000 {
-            return "\((Double(value) / 10_000).formattedDecimal(maxDigits: 1))万"
-        }
-        return value.formatted(.number)
+    // MARK: 绑定
+
+    private var syncText: String {
+        guard let date = store.lastSyncedAt else { return "读取中…" }
+        return "同步于 " + date.formatted(.relative(presentation: .named))
     }
 
-    private func formattedDuration(_ duration: TimeInterval) -> String {
-        let minutes = max(0, Int(duration / 60))
-        if minutes >= 1_440 {
-            return "\(minutes / 1_440) 天"
-        }
-        if minutes >= 60 {
-            return "\(minutes / 60) 小时 \(minutes % 60) 分"
-        }
-        return "\(max(1, minutes)) 分"
+    private var menubarBinding: Binding<MenubarMode> {
+        Binding(get: { store.menubarMode }, set: { store.menubarMode = $0 })
+    }
+    private var intervalBinding: Binding<TimeInterval> {
+        Binding(get: { store.refreshInterval }, set: { store.refreshInterval = $0 })
+    }
+    private var launchBinding: Binding<Bool> {
+        Binding(get: { store.isLaunchAtLoginEnabled }, set: { store.setLaunchAtLogin($0) })
+    }
+    private var alertsBinding: Binding<Bool> {
+        Binding(get: { store.alertsEnabled }, set: { store.alertsEnabled = $0 })
+    }
+    private var appearanceBinding: Binding<AppearancePref> {
+        Binding(get: { store.appearancePref }, set: { store.appearancePref = $0 })
     }
 }
 
-private struct TokenHeatmap: View {
-    let statistics: UsageStatistics
-    let mode: UsageStatisticsMode
-    let theme: UsageTheme
+// MARK: - 玻璃卡片修饰
 
-    private let calendar = Calendar.current
-    private let daysToShow = 371
-    private let cellSize: CGFloat = 3.8
-    private let cellSpacing: CGFloat = 1.6
+/// 包装 NSVisualEffectView，提供真实的“窗后模糊”玻璃背景（Liquid Glass）。
+struct VisualEffectView: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .hudWindow
+    var blending: NSVisualEffectView.BlendingMode = .behindWindow
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Token 活动")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Spacer()
-                Text(mode.subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                heatmap
-                monthLabels
-            }
-        }
-        .padding(10)
-        .background(.black.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(.white.opacity(0.10))
-        }
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blending
+        view.state = .active
+        return view
     }
 
-    private var heatmap: some View {
-        HStack(alignment: .top, spacing: cellSpacing) {
-            ForEach(weeks, id: \.self) { week in
-                VStack(spacing: cellSpacing) {
-                    ForEach(week, id: \.self) { day in
-                        RoundedRectangle(cornerRadius: 1.8, style: .continuous)
-                            .fill(color(for: value(for: day), maxValue: maxValue))
-                            .frame(width: cellSize, height: cellSize)
-                            .help(helpText(for: day))
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .center)
-    }
-
-    private var monthLabels: some View {
-        HStack(spacing: 0) {
-            ForEach(monthMarkers, id: \.date) { marker in
-                Text(marker.title)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(width: marker.width, alignment: .leading)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .center)
-    }
-
-    private var days: [Date] {
-        let today = calendar.startOfDay(for: Date())
-        guard let start = calendar.date(byAdding: .day, value: -(daysToShow - 1), to: today) else {
-            return []
-        }
-        return (0..<daysToShow).compactMap {
-            calendar.date(byAdding: .day, value: $0, to: start)
-        }
-    }
-
-    private var weeks: [[Date]] {
-        stride(from: 0, to: days.count, by: 7).map { index in
-            Array(days[index..<min(index + 7, days.count)])
-        }
-    }
-
-    private var dailyValues: [Date: Int] {
-        Dictionary(uniqueKeysWithValues: statistics.dailyTokens.map { ($0.day, $0.tokens) })
-    }
-
-    private var weeklyValues: [Date: Int] {
-        Dictionary(grouping: statistics.dailyTokens) {
-            calendar.dateInterval(of: .weekOfYear, for: $0.day)?.start ?? $0.day
-        }
-        .mapValues { $0.map(\.tokens).reduce(0, +) }
-    }
-
-    private var cumulativeValues: [Date: Int] {
-        var total = 0
-        var values: [Date: Int] = [:]
-        for day in days {
-            total += dailyValues[day, default: 0]
-            if total > 0 {
-                values[day] = total
-            }
-        }
-        return values
-    }
-
-    private var maxValue: Int {
-        switch mode {
-        case .daily:
-            return max(1, dailyValues.values.max() ?? 1)
-        case .weekly:
-            return max(1, weeklyValues.values.max() ?? 1)
-        case .cumulative:
-            return max(1, cumulativeValues.values.max() ?? 1)
-        }
-    }
-
-    private var monthMarkers: [(date: Date, title: String, width: CGFloat)] {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月"
-
-        let months = stride(from: 0, to: weeks.count, by: 5).compactMap { weekIndex -> (Date, String, CGFloat)? in
-            guard let day = weeks[weekIndex].first else { return nil }
-            let width = (cellSize + cellSpacing) * 5
-            return (day, formatter.string(from: day), width)
-        }
-        return months
-    }
-
-    private func value(for day: Date) -> Int {
-        switch mode {
-        case .daily:
-            return dailyValues[day, default: 0]
-        case .weekly:
-            let week = calendar.dateInterval(of: .weekOfYear, for: day)?.start ?? day
-            return weeklyValues[week, default: 0]
-        case .cumulative:
-            return cumulativeValues[day, default: 0]
-        }
-    }
-
-    private func color(for value: Int, maxValue: Int) -> Color {
-        guard value > 0 else {
-            return Color.primary.opacity(0.075)
-        }
-
-        let level = min(1, max(0.12, Double(value) / Double(maxValue)))
-        return theme.primary.opacity(0.20 + level * 0.72)
-    }
-
-    private func helpText(for day: Date) -> String {
-        let value = value(for: day)
-        return "\(day.formatted(date: .abbreviated, time: .omitted))：\(value.formatted(.number)) tokens"
-    }
-}
-
-private struct RingProgress: View {
-    let value: Double
-    let theme: UsageTheme
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(.white.opacity(0.16), lineWidth: 9)
-
-            Circle()
-                .trim(from: 0, to: max(0, min(1, value)))
-                .stroke(
-                    AngularGradient(colors: theme.ring, center: .center),
-                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .shadow(color: theme.primary.opacity(0.42), radius: 9)
-
-            Circle()
-                .fill(.thinMaterial)
-                .padding(15)
-        }
-        .animation(.easeOut(duration: 0.42), value: value)
-    }
-}
-
-private struct GlassProgressBar: View {
-    let value: Double
-    let tint: Color
-    let theme: UsageTheme
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(.white.opacity(0.13))
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.18)))
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [tint.opacity(0.70), theme.secondary, tint],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: proxy.size.width * max(0, min(1, value)))
-                    .shadow(color: tint.opacity(0.38), radius: 6)
-            }
-        }
-        .frame(height: 9)
-        .animation(.easeOut(duration: 0.35), value: value)
-    }
-}
-
-private struct ThemeSwatch: View {
-    let theme: UsageTheme
-    let isSelected: Bool
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(theme.iconGradient)
-                .frame(width: 22, height: 22)
-                .overlay(Circle().strokeBorder(.white.opacity(0.34)))
-
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .black))
-                    .foregroundStyle(.white)
-            }
-        }
-        .padding(4)
-        .background(isSelected ? .white.opacity(0.18) : .clear, in: Circle())
-    }
-}
-
-private enum UsageStatisticsMode: String, CaseIterable, Identifiable {
-    case daily
-    case weekly
-    case cumulative
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .daily: return "每日"
-        case .weekly: return "每周"
-        case .cumulative: return "累计"
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .daily: return "按天显示"
-        case .weekly: return "按周汇总"
-        case .cumulative: return "累计增长"
-        }
-    }
-}
-
-private enum UsageTheme: String, CaseIterable, Identifiable {
-    case ocean
-    case graphite
-    case sunset
-    case neon
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .ocean: return "海蓝"
-        case .graphite: return "石墨"
-        case .sunset: return "日落"
-        case .neon: return "霓虹"
-        }
-    }
-
-    var primary: Color {
-        switch self {
-        case .ocean: return .cyan
-        case .graphite: return .mint
-        case .sunset: return .orange
-        case .neon: return .pink
-        }
-    }
-
-    var secondary: Color {
-        switch self {
-        case .ocean: return .indigo
-        case .graphite: return .blue
-        case .sunset: return .pink
-        case .neon: return .purple
-        }
-    }
-
-    var tertiary: Color {
-        switch self {
-        case .ocean: return .blue
-        case .graphite: return .gray
-        case .sunset: return .yellow
-        case .neon: return .cyan
-        }
-    }
-
-    var backdrop: [Color] {
-        switch self {
-        case .ocean:
-            return [.cyan.opacity(0.24), .blue.opacity(0.10), .indigo.opacity(0.22)]
-        case .graphite:
-            return [.gray.opacity(0.24), .mint.opacity(0.12), .black.opacity(0.12)]
-        case .sunset:
-            return [.orange.opacity(0.25), .pink.opacity(0.17), .purple.opacity(0.14)]
-        case .neon:
-            return [.pink.opacity(0.22), .purple.opacity(0.18), .cyan.opacity(0.14)]
-        }
-    }
-
-    var aura: [Color] {
-        switch self {
-        case .ocean:
-            return [.cyan, .blue, .indigo, .cyan]
-        case .graphite:
-            return [.mint, .gray, .blue, .mint]
-        case .sunset:
-            return [.yellow, .orange, .pink, .purple, .yellow]
-        case .neon:
-            return [.pink, .purple, .cyan, .blue, .pink]
-        }
-    }
-
-    var ring: [Color] {
-        [primary, secondary, tertiary, primary]
-    }
-
-    var iconGradient: LinearGradient {
-        LinearGradient(
-            colors: [primary, secondary, tertiary],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-}
-
-private extension Double {
-    func formattedDecimal(maxDigits: Int) -> String {
-        formatted(.number.precision(.fractionLength(0...maxDigits)))
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+        view.blendingMode = blending
     }
 }
 
 private extension View {
-    func glassButton() -> some View {
-        background(.thinMaterial, in: Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.24)))
-            .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
-    }
-
-    func glassCard(accent: Color, cornerRadius: CGFloat) -> some View {
-        background(.thinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                .white.opacity(0.34),
-                                accent.opacity(0.20),
-                                .white.opacity(0.08)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-            .shadow(color: accent.opacity(0.10), radius: 18, y: 8)
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+    func glassCard() -> some View {
+        self
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
     }
 }

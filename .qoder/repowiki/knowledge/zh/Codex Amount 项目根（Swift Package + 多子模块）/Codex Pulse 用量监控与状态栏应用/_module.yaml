@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: codex_amount_app
+title: Codex Pulse 用量监控与状态栏应用
+scope:
+    - Sources/CodexAmount/
+source_files: []
+depends_on: []
+related_to: []

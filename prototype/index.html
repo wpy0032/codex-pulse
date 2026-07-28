@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Agent Pulse — 原型 · iOS 26 Liquid Glass</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body class="dark">
+<div class="desktop">
+
+  <!-- ===== macOS 菜单栏模拟 ===== -->
+  <div class="menubar">
+    <div class="menubar-left">
+      <span class="apple"></span>
+      <span style="font-weight:700">访达</span>
+      <span style="opacity:.6">文件</span>
+      <span style="opacity:.6">编辑</span>
+      <span style="opacity:.6">显示</span>
+    </div>
+    <div class="menubar-right">
+      <!-- 我们的菜单栏项 -->
+      <div class="statusitem active" id="statusItem" title="Agent Pulse">
+        <svg id="menubarRing" width="18" height="18" viewBox="0 0 18 18"></svg>
+        <span id="menubarPct">58%</span>
+      </div>
+      <span style="opacity:.7">􀙇</span>
+      <span style="opacity:.7">100%</span>
+      <span id="clock" style="font-weight:500">7月28日 周二 14:32</span>
+    </div>
+  </div>
+
+  <!-- ===== Liquid Glass 弹出面板 ===== -->
+  <div class="panel" id="panel">
+    <div class="pages" id="pages" data-page="home">
+
+      <!-- ========== 页面 1：总览 ========== -->
+      <section class="page" id="pageHome">
+        <div class="header">
+          <div class="app-badge">
+            <img src="assets/icons/agentpulse.png" alt="Agent Pulse">
+          </div>
+          <div>
+            <h1>Agent Pulse</h1>
+            <div class="sub" id="syncText">同步于 刚刚</div>
+          </div>
+          <div class="spacer"></div>
+          <button class="icon-btn" id="refreshBtn" title="刷新">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
+          <button class="icon-btn" id="settingsBtn" title="设置">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- 聚合英雄卡 -->
+        <div class="card hero" id="heroCard">
+          <div class="ring-wrap">
+            <svg id="heroRing" width="92" height="92" viewBox="0 0 92 92"></svg>
+            <div class="ring-center" id="heroPct"></div>
+          </div>
+          <div class="hero-info">
+            <div class="eyebrow" id="heroEyebrow">最紧张额度 · CLAUDE CODE</div>
+            <h2 id="heroTitle">额度充足，放心冲</h2>
+            <p id="heroDesc">5 小时窗口还剩 42% · 1 小时 42 分后重置</p>
+            <span class="today">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M13 2 3 14h7l-1 8 11-13h-8l1-7z"/></svg>
+              今日全 Agent <b id="todayTokens">暂无活动</b>
+            </span>
+          </div>
+        </div>
+
+        <!-- Agent 列表（JS 渲染） -->
+        <div class="card agent-list" id="agentList" style="padding: 6px"></div>
+
+        <!-- 底部 -->
+        <div class="footer">
+          <span class="sub" style="font-size: 11px; color: rgba(var(--label-1)/var(--label-alpha-3))">
+            本地统计 · 不上传任何数据
+          </span>
+          <div class="spacer"></div>
+          <button class="quit" id="quitBtn">退出</button>
+        </div>
+      </section>
+
+      <!-- ========== 页面 2：Agent 详情 ========== -->
+      <section class="page" id="pageDetail">
+        <div class="nav-row">
+          <button class="back-btn" data-back>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            总览
+          </button>
+          <div class="nav-title" id="detailNavTitle">Codex</div>
+        </div>
+
+        <div class="detail-head">
+          <span id="detailIconWrap"></span>
+          <div>
+            <h2 id="detailName">Codex</h2>
+            <div class="sub" id="detailPlan">Plus 订阅（自动识别）· 官方额度数据</div>
+          </div>
+        </div>
+
+        <!-- 额度窗口 -->
+        <div class="window-grid" id="windowGrid"></div>
+
+        <!-- Token 统计 -->
+        <div class="card">
+          <div class="card-title" style="justify-content: space-between">
+            <span>Token 统计</span>
+            <div class="segmented" id="statSeg">
+              <button data-seg="day" class="on">每日</button>
+              <button data-seg="week">每周</button>
+              <button data-seg="all">累计</button>
+            </div>
+          </div>
+          <div class="stat-grid" id="statGrid"></div>
+        </div>
+
+        <!-- 活动热力图 -->
+        <div class="card">
+          <div class="card-title">
+            <span>活动</span>
+            <span style="margin-left:auto; font-weight:500" id="heatSummary">近 16 周</span>
+          </div>
+          <div class="heatmap" id="heatmap"></div>
+          <div class="heat-foot"><span>16 周前</span><span>今天</span></div>
+        </div>
+      </section>
+
+      <!-- ========== 页面 3：设置 ========== -->
+      <section class="page" id="pageSettings">
+        <div class="nav-row">
+          <button class="back-btn" data-back>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            总览
+          </button>
+          <div class="nav-title">设置</div>
+        </div>
+
+        <!-- 通用 -->
+        <div class="card set-group">
+          <div class="set-row">
+            <div class="set-ic" style="background: rgb(var(--accent))">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg>
+            </div>
+            <div class="set-label">菜单栏显示<small>选择常驻菜单栏的数字</small></div>
+            <select class="pill" id="menubarMode">
+              <option value="worst" selected>最紧张额度 %</option>
+              <option value="tokens">今日 Token 数</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div class="set-ic" style="background: rgb(var(--ok))">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            </div>
+            <div class="set-label">自动刷新</div>
+            <select class="pill">
+              <option>每 10 秒</option>
+              <option selected>每 30 秒</option>
+              <option>每 60 秒</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div class="set-ic" style="background: rgb(var(--warn))">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="9"/></svg>
+            </div>
+            <div class="set-label">开机启动</div>
+            <label class="switch"><input type="checkbox" checked /><span class="track"></span></label>
+          </div>
+          <div class="set-row">
+            <div class="set-ic" style="background: rgb(var(--danger))">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+            </div>
+            <div class="set-label">额度告警通知<small>任一 agent 超过 90% 时提醒</small></div>
+            <label class="switch"><input type="checkbox" checked /><span class="track"></span></label>
+          </div>
+        </div>
+
+        <!-- 数据源（JS 渲染） -->
+        <div class="card set-group">
+          <div class="card-title" style="padding: 8px 12px 0">数据源与订阅档位</div>
+          <div id="sourceList"></div>
+        </div>
+
+        <div class="footer">
+          <span class="sub" style="font-size: 11px; color: rgba(var(--label-1)/var(--label-alpha-3))">
+            Agent Pulse 原型 · 数据均来自本机真实统计
+          </span>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- 桌面右下角演示控制 -->
+  <div class="demo-controls">
+    <button class="chip" id="themeToggle">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <span id="themeLabel">浅色模式</span>
+    </button>
+    <button class="chip" id="togglePanel">显示 / 隐藏面板</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -36,8 +36,8 @@ xcode-select --install
 ### 从源码构建
 
 ```bash
-git clone https://github.com/wpy0032/codex-pulse.git
-cd codex-pulse
+git clone https://github.com/wpy0032/agent-pulse.git
+cd agent-pulse
 chmod +x scripts/build-app.sh
 ./scripts/build-app.sh
 open "dist/Agent Pulse.app"

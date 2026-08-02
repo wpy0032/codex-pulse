@@ -1,6 +1,6 @@
 # Agent Pulse
 
-Agent Pulse 是一个原生 macOS 菜单栏应用，统一监控本机所有 AI Agent 的额度用量。
+Agent Pulse 是一个原生 macOS 菜单栏应用，统一查看本机 AI Agent 的用量、余额与运行状态。
 
 目前支持 **Codex**、**Qoder**、**WorkBuddy (CodeBuddy)** 三个 Agent——仅展示本机实际检测到的，未安装的自动隐藏。
 
@@ -8,14 +8,14 @@ Agent Pulse 是一个原生 macOS 菜单栏应用，统一监控本机所有 AI 
 
 ## 功能特点
 
-- **多 Agent 统一监控**：一个面板查看所有 Agent 额度
+- **多 Agent 统一监控**：一个面板查看所有 Agent 用量
 - **真实数据**：
-  - Codex：读取 `~/.codex/sessions` JSONL，自动识别 Plus/Pro 订阅
+  - Codex：读取 `~/.codex/sessions` JSONL，展示 Token 用量与最近一次额度快照
   - Qoder：本地解密 `state.vscdb`（safeStorage + 钥匙串），读取套餐 + 资源包额度
   - WorkBuddy：实时调用 CodeBuddy 云端接口获取积分余额
 - **菜单栏常驻**：固定宽度环形图标 + 百分比/余额，随数值变色（绿 → 橙 → 红）
 - **Liquid Glass UI**：NSVisualEffectView 毛玻璃背景，深/浅色自动适配
-- **额度告警通知**：任一 Agent 超过 90% 时推送系统通知
+- **额度告警通知**：Qoder 等可可靠计算百分比的额度超过 90% 时推送系统通知
 - **无感知刷新**：定时自动刷新，批量替换数据，面板无闪烁
 - **设置**：菜单栏显示模式、自动刷新间隔、开机启动、告警通知、配色切换
 - **数据源可视化**：设置页展示每个 Agent 的数据来源路径 + 订阅档位（自动识别）
@@ -49,7 +49,7 @@ open "dist/Agent Pulse.app"
 
 ## 使用方法
 
-- **查看额度**：看菜单栏环形图标 + 百分比
+- **查看用量**：看菜单栏环形图标 + 百分比/余额
 - **打开面板**：点击菜单栏图标
 - **切换显示**：设置页选择「最紧张额度 / 仅 Codex / 仅 Qoder / 仅 WorkBuddy」
 - **手动刷新**：面板右上角刷新按钮
@@ -59,7 +59,7 @@ open "dist/Agent Pulse.app"
 
 | Agent | 来源 | 联网 |
 |---|---|---|
-| Codex | `~/.codex/sessions/*.jsonl` 的 `token_count` 事件 | 否 |
+| Codex | `~/.codex/sessions/*.jsonl` 的 `token_count` 事件；Token 统计为主，额度百分比仅作为最近快照参考 | 否 |
 | Qoder | `~/Library/Application Support/Qoder/User/globalStorage/state.vscdb`（safeStorage 加密，经钥匙串解密） | 否 |
 | WorkBuddy | `POST https://www.codebuddy.cn/v2/billing/meter/get-user-resource`（Token 从本地日志解析） | 是 |
 

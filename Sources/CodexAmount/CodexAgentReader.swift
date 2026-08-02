@@ -29,9 +29,10 @@ struct CodexAgentReader: AgentUsageReader {
 
         let quotas = snapshot.windows.map { window in
             AgentQuota(
-                name: window.name,
-                usedPercent: window.usedPercent,
-                detail: Self.resetText(window.resetsAt)
+                name: "最近额度快照 · \(window.name)",
+                usedPercent: nil,
+                detail: "本地会话记录显示已用 \(Self.percentText(window.usedPercent))% · \(Self.resetText(window.resetsAt))",
+                creditsText: nil
             )
         }
 
@@ -47,8 +48,8 @@ struct CodexAgentReader: AgentUsageReader {
         }
 
         let tokenText = snapshot.tokens.map {
-            "本次会话 \(Self.tokenShort($0.totalTokens)) tokens"
-        } ?? "读取自会话日志"
+            "Token 用量 · 本次会话 \(Self.tokenShort($0.totalTokens))"
+        } ?? "Token 用量统计"
 
         return AgentUsage(
             id: id,
@@ -56,7 +57,8 @@ struct CodexAgentReader: AgentUsageReader {
             planAutoDetected: snapshot.planType != nil,
             quotas: quotas,
             subtitle: tokenText,
-            source: "~/.codex/sessions（本地）"
+            source: "~/.codex/sessions（Token 统计 + 额度快照）",
+            note: "Codex 官方没有公开稳定的本地额度接口；这里的额度百分比来自最近一次会话快照，仅供参考，不参与菜单栏告警。"
         )
     }
 
@@ -77,6 +79,10 @@ struct CodexAgentReader: AgentUsageReader {
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "EEEE HH:mm 重置"
         return formatter.string(from: date)
+    }
+
+    private static func percentText(_ percent: Double) -> String {
+        percent.formatted(.number.precision(.fractionLength(0)))
     }
 
     private static func tokenShort(_ tokens: Int) -> String {

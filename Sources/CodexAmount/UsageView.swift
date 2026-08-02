@@ -270,6 +270,9 @@ struct UsageView: View {
         } else if let credits = agent.headlineQuota?.creditsText {
             Text(credits).font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Palette.accent)
+        } else if !agent.quotas.isEmpty {
+            Text("快照").font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
         } else {
             Text("—").foregroundStyle(.secondary)
         }
@@ -341,7 +344,7 @@ struct UsageView: View {
                 }
             } else {
                 VStack(spacing: 2) {
-                    Text(quota.creditsText ?? "—").font(.system(size: 20, weight: .bold))
+                    Text(quota.creditsText ?? "参考").font(.system(size: 20, weight: .bold))
                         .foregroundStyle(Palette.accent)
                 }
                 .frame(width: 54)

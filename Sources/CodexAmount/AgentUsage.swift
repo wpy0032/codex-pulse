@@ -45,6 +45,8 @@ struct AgentUsage: Identifiable, Sendable, Equatable {
     let subtitle: String
     let source: String
     let needsNetwork: Bool
+    /// 该 Agent 原始数据本身的时间；与应用发起同步的时间区分开。
+    let updatedAt: Date?
     /// 非致命的提示（例如联网失败回退、需登录），展示在详情页。
     let note: String?
 
@@ -57,6 +59,7 @@ struct AgentUsage: Identifiable, Sendable, Equatable {
         subtitle: String,
         source: String,
         needsNetwork: Bool = false,
+        updatedAt: Date? = nil,
         note: String? = nil
     ) {
         self.id = id
@@ -67,6 +70,7 @@ struct AgentUsage: Identifiable, Sendable, Equatable {
         self.subtitle = subtitle
         self.source = source
         self.needsNetwork = needsNetwork
+        self.updatedAt = updatedAt
         self.note = note
     }
 

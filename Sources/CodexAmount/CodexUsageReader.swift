@@ -90,42 +90,58 @@ struct CodexUsageReader: @unchecked Sendable {
             text.removeSubrange(...firstNewline)
         }
 
+        var latestTokenRecord: SessionRecord?
+        var latestLimitRecord: SessionRecord?
+
         for line in text.split(separator: "\n", omittingEmptySubsequences: true).reversed() {
             guard line.contains("\"type\":\"token_count\"") else { continue }
             guard let data = line.data(using: .utf8),
                   let record = try? JSONDecoder.codex.decode(SessionRecord.self, from: data),
                   record.type == "event_msg",
-                  record.payload.type == "token_count",
-                  let rateLimits = record.payload.rateLimits else {
+                  record.payload.type == "token_count" else {
                 continue
             }
 
-            let windows = makeWindows(from: rateLimits)
-            guard !windows.isEmpty else { continue }
-
-            let info = record.payload.info
-            let total = info?.totalTokenUsage
-            let tokens = total.map {
-                TokenUsage(
-                    inputTokens: $0.inputTokens,
-                    cachedInputTokens: $0.cachedInputTokens,
-                    outputTokens: $0.outputTokens,
-                    totalTokens: $0.totalTokens,
-                    contextWindow: info?.modelContextWindow
-                )
+            if latestTokenRecord == nil, record.payload.info != nil {
+                latestTokenRecord = record
+            }
+            if latestLimitRecord == nil,
+               let limits = record.payload.rateLimits,
+               !makeWindows(from: limits).isEmpty {
+                latestLimitRecord = record
             }
 
-            return UsageSnapshot(
-                recordedAt: record.timestamp,
-                windows: windows,
-                tokens: tokens,
-                statistics: statistics,
-                planType: rateLimits.planType,
-                hasCredits: rateLimits.credits?.hasCredits,
-                creditBalance: rateLimits.credits?.balance
+            if latestTokenRecord != nil, latestLimitRecord != nil { break }
+        }
+
+        guard let newestRecord = [latestTokenRecord, latestLimitRecord]
+            .compactMap({ $0 })
+            .max(by: { $0.timestamp < $1.timestamp }) else {
+            return nil
+        }
+
+        let info = latestTokenRecord?.payload.info
+        let total = info?.totalTokenUsage
+        let tokens = total.map {
+            TokenUsage(
+                inputTokens: $0.inputTokens,
+                cachedInputTokens: $0.cachedInputTokens,
+                outputTokens: $0.outputTokens,
+                totalTokens: $0.totalTokens,
+                contextWindow: info?.modelContextWindow
             )
         }
-        return nil
+        let rateLimits = latestLimitRecord?.payload.rateLimits
+
+        return UsageSnapshot(
+            recordedAt: newestRecord.timestamp,
+            windows: rateLimits.map { makeWindows(from: $0) } ?? [],
+            tokens: tokens,
+            statistics: statistics,
+            planType: rateLimits?.planType,
+            hasCredits: rateLimits?.credits?.hasCredits,
+            creditBalance: rateLimits?.credits?.balance
+        )
     }
 
     private func usageStatistics(from files: [URL]) -> UsageStatistics? {

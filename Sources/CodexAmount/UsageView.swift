@@ -241,6 +241,11 @@ struct UsageView: View {
                 Text(agent.name).font(.system(size: 15, weight: .semibold))
                 Text(agent.subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
                     .lineLimit(1)
+                if let updatedAt = agent.updatedAt {
+                    Text("数据更新于 \(Self.dataTime(updatedAt))")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                }
             }
             Spacer(minLength: 8)
             meter(agent)
@@ -298,6 +303,11 @@ struct UsageView: View {
                                             .foregroundStyle(.secondary)
                                     }
                                 }
+                            }
+                            if let updatedAt = agent.updatedAt {
+                                Text("数据更新于 \(Self.dataTime(updatedAt))")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
@@ -542,6 +552,14 @@ struct UsageView: View {
     private var syncText: String {
         guard let date = store.lastSyncedAt else { return "读取中…" }
         return "同步于 " + date.formatted(.relative(presentation: .named))
+    }
+
+    private static func dataTime(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) {
+            return date.formatted(date: .omitted, time: .standard)
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private var menubarBinding: Binding<MenubarMode> {

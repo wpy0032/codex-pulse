@@ -64,8 +64,10 @@ final class UsageStore: ObservableObject {
 
     private let readers: [any AgentUsageReader]
     private var timer: AnyCancellable?
-    /// 刷新代号，防止旧刷新任务覆盖新刷新的结果。
-    private var refreshGeneration = 0
+    /// 每个来源独立刷新。联网来源变慢时，本地 Codex/Qoder 仍能按时更新。
+    private var activeReaderIDs: Set<AgentID> = []
+    /// 刷新期间再次收到刷新请求时，完成后立刻补读一次，避免漏掉刚写入的数据。
+    private var pendingReaderIDs: Set<AgentID> = []
     /// 已就“超阈值”发过通知的 agent，回落到阈值以下时清除，避免重复打扰。
     private var alertedAgents: Set<AgentID> = []
     private let alertThreshold = 90.0
@@ -137,33 +139,42 @@ final class UsageStore: ObservableObject {
     // MARK: - 刷新
 
     func refresh() {
+        for reader in readers {
+            if activeReaderIDs.contains(reader.id) {
+                pendingReaderIDs.insert(reader.id)
+            } else {
+                startRefresh(reader)
+            }
+        }
+    }
+
+    private func startRefresh(_ reader: any AgentUsageReader) {
+        activeReaderIDs.insert(reader.id)
         isRefreshing = true
-        refreshGeneration += 1
-        let generation = refreshGeneration
-        let readers = self.readers
 
         Task {
-            var collected: [Int: AgentUsage] = [:]
-            await withTaskGroup(of: (Int, AgentUsage?).self) { group in
-                for (index, reader) in readers.enumerated() {
-                    group.addTask { (index, await reader.read()) }
-                }
-                for await (index, usage) in group {
-                    guard generation == self.refreshGeneration else { continue }
-                    if let usage { collected[index] = usage }
-                }
+            let usage = await reader.read()
+            apply(usage, for: reader.id)
+            activeReaderIDs.remove(reader.id)
+            lastSyncedAt = Date()
+            isRefreshing = !activeReaderIDs.isEmpty
+
+            if pendingReaderIDs.remove(reader.id) != nil {
+                startRefresh(reader)
             }
-            guard generation == self.refreshGeneration else { return }
-            // 无感知刷新：所有读取器完成后一次性替换，刷新期间保持旧数据可见。
-            let ordered = collected.keys.sorted().map { collected[$0]! }
-            if !ordered.isEmpty || self.agents.isEmpty {
-                self.agents = ordered
-            }
-            self.errorMessage = self.agents.isEmpty ? "未检测到任何受支持的 Agent。" : nil
-            self.lastSyncedAt = Date()
-            self.isRefreshing = false
-            self.evaluateAlerts(for: self.agents)
         }
+    }
+
+    private func apply(_ usage: AgentUsage?, for id: AgentID) {
+        var byID = Dictionary(uniqueKeysWithValues: agents.map { ($0.id, $0) })
+        byID[id] = usage
+
+        let order = Dictionary(uniqueKeysWithValues: readers.enumerated().map { ($0.element.id, $0.offset) })
+        agents = byID.values.sorted {
+            (order[$0.id] ?? .max) < (order[$1.id] ?? .max)
+        }
+        errorMessage = agents.isEmpty ? "未检测到任何受支持的 Agent。" : nil
+        evaluateAlerts(for: agents)
     }
 
     // MARK: - 额度告警通知

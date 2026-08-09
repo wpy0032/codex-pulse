@@ -220,6 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if popover.isShown {
             popover.performClose(nil)
         } else {
+            store?.refresh()
             popover.show(
                 relativeTo: button.bounds,
                 of: button,
@@ -233,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func showDashboard() {
         guard let window = dashboardWindow else { return }
+        store?.refresh()
         NSApplication.shared.setActivationPolicy(.regular)
         window.center()
         window.makeKeyAndOrderFront(nil)

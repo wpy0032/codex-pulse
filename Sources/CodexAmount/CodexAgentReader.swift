@@ -36,20 +36,16 @@ struct CodexAgentReader: AgentUsageReader {
             )
         }
 
-        guard !quotas.isEmpty else {
-            return AgentUsage(
-                id: id,
-                plan: Self.planName(snapshot.planType),
-                planAutoDetected: snapshot.planType != nil,
-                quotas: [],
-                subtitle: "已安装 · 暂无额度信息",
-                source: "~/.codex/sessions"
-            )
-        }
-
         let tokenText = snapshot.tokens.map {
             "Token 用量 · 本次会话 \(Self.tokenShort($0.totalTokens))"
         } ?? "Token 用量统计"
+
+        let note: String
+        if quotas.isEmpty {
+            note = "Token 用量已更新；最近的会话记录暂未包含额度快照。"
+        } else {
+            note = "Codex 官方没有公开稳定的本地额度接口；这里的额度百分比来自最近一次会话快照，仅供参考，不参与菜单栏告警。"
+        }
 
         return AgentUsage(
             id: id,
@@ -58,7 +54,8 @@ struct CodexAgentReader: AgentUsageReader {
             quotas: quotas,
             subtitle: tokenText,
             source: "~/.codex/sessions（Token 统计 + 额度快照）",
-            note: "Codex 官方没有公开稳定的本地额度接口；这里的额度百分比来自最近一次会话快照，仅供参考，不参与菜单栏告警。"
+            updatedAt: snapshot.recordedAt,
+            note: note
         )
     }
 

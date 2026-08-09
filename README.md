@@ -10,7 +10,7 @@ Agent Pulse 是一个原生 macOS 菜单栏应用，统一查看本机 AI Agent 
 
 - **多 Agent 统一监控**：一个面板查看所有 Agent 用量
 - **真实数据**：
-  - Codex：读取 `~/.codex/sessions` JSONL，展示 Token 用量与最近一次额度快照
+  - Codex：通过本机 Codex App Server 读取官方额度与累计 Token；无服务时回退到本地会话快照
   - Qoder：本地解密 `state.vscdb`（safeStorage + 钥匙串），读取套餐 + 资源包额度
   - WorkBuddy：实时调用 CodeBuddy 云端接口获取积分余额
 - **菜单栏常驻**：固定宽度环形图标 + 百分比/余额，随数值变色（绿 → 橙 → 红）
@@ -19,7 +19,7 @@ Agent Pulse 是一个原生 macOS 菜单栏应用，统一查看本机 AI Agent 
 - **独立实时刷新**：各 Agent 独立更新，联网来源变慢不会阻塞 Codex 本地用量
 - **设置**：菜单栏显示模式、自动刷新间隔、开机启动、告警通知、配色切换
 - **数据源可视化**：设置页展示每个 Agent 的数据来源路径 + 订阅档位（自动识别）
-- **本地优先**：Codex/Qoder 完全本地读取，不上传任何数据
+- **本地优先**：Qoder 完全本地读取；Codex 通过本机已登录的官方 App Server 获取额度，Agent Pulse 不保存或上传登录凭据
 
 ## 系统要求
 
@@ -59,7 +59,7 @@ open "dist/Agent Pulse.app"
 
 | Agent | 来源 | 联网 |
 |---|---|---|
-| Codex | `~/.codex/sessions/*.jsonl` 的 `token_count` 事件；Token 统计为主，额度百分比仅作为最近快照参考 | 否 |
+| Codex | 本机 Codex App Server 的 `account/rateLimits/read` + `account/usage/read`；本地 JSONL 仅作离线备用 | 由 Codex 官方服务决定 |
 | Qoder | `~/Library/Application Support/Qoder/User/globalStorage/state.vscdb`（safeStorage 加密，经钥匙串解密） | 否 |
 | WorkBuddy | `POST https://www.codebuddy.cn/v2/billing/meter/get-user-resource`（Token 从本地日志解析） | 是 |
 
@@ -69,6 +69,7 @@ open "dist/Agent Pulse.app"
 App/                          应用图标 + Info.plist
 Sources/CodexAmount/
   AgentUsage.swift            统一数据模型 + AgentUsageReader 协议
+  CodexOfficialUsageReader.swift  Codex 官方额度 + 累计 Token 读取器
   CodexUsageReader.swift      Codex JSONL 解析器
   CodexAgentReader.swift      Codex → AgentUsage 适配器
   QoderUsageReader.swift      Qoder safeStorage 解密 + 额度读取
@@ -85,7 +86,8 @@ prototype/                    HTML 高保真原型（开发参考）
 
 ## 隐私说明
 
-- Codex / Qoder 数据：完全本地读取，不联网
+- Codex：由本机 Codex App Server 使用已有登录态请求官方额度；Agent Pulse 不读取或保存登录 Token
+- Qoder：完全本地读取，不联网
 - WorkBuddy 余额：需联网调用 CodeBuddy 接口（使用本地已登录 Token，不额外采集凭据）
 - 不上传任何会话日志 / Token 数据
 - 不需要 API Key

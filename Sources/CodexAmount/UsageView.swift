@@ -304,6 +304,10 @@ struct UsageView: View {
                                     }
                                 }
                             }
+                            Text(agent.subtitle)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
                             if let updatedAt = agent.updatedAt {
                                 Text("数据更新于 \(Self.dataTime(updatedAt))")
                                     .font(.system(size: 11))
@@ -525,7 +529,7 @@ struct UsageView: View {
 
     private var footer: some View {
         HStack {
-            Text("本地统计 · 不上传任何数据")
+            Text("官方用量 + 本地统计")
             Spacer()
             Button("退出") {
                 NotificationCenter.default.post(name: .codexAmountFullQuit, object: nil)

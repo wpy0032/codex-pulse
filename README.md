@@ -6,6 +6,10 @@ Agent Pulse 是一个原生 macOS 菜单栏应用，统一查看本机 AI Agent 
 
 ![Agent Pulse 效果图](docs/images/agent-pulse-preview.png)
 
+## 最新版本
+
+当前版本为 **1.0.4**。不想自行构建时，可直接下载 [Agent-Pulse-v1.0.4.zip](https://github.com/wpy0032/agent-pulse/releases/tag/v1.0.4)，解压后将 `Agent Pulse.app` 拖入「应用程序」文件夹即可。
+
 ## 功能特点
 
 - **多 Agent 统一监控**：一个面板查看所有 Agent 用量
@@ -51,9 +55,12 @@ open "dist/Agent Pulse.app"
 
 - **查看用量**：看菜单栏环形图标 + 百分比/余额
 - **打开面板**：点击菜单栏图标
+- **查看具体明细**：点击 Codex、Qoder 或 WorkBuddy 所在行，进入详情页查看额度窗口、Token/积分、重置时间、来源和更新时间
 - **切换显示**：设置页选择「最紧张额度 / 仅 Codex / 仅 Qoder / 仅 WorkBuddy」
 - **手动刷新**：面板右上角刷新按钮；每次打开面板也会自动刷新
 - **退出**：面板底部「退出」或 Cmd+Q
+
+Codex 详情页优先显示官方累计 Token、日峰值、当前会话 Token 和官方额度百分比。若官方服务暂时没有响应，会显示最近一次官方缓存；没有缓存时显示带「备用数据」标识的本地会话参考，并在恢复后自动替换。
 
 ## 数据来源
 

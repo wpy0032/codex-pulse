@@ -45,6 +45,8 @@ struct AgentUsage: Identifiable, Sendable, Equatable {
     let subtitle: String
     let source: String
     let needsNetwork: Bool
+    /// 是否可以作为菜单栏告警的权威数据。备用快照仍可展示，但不触发告警。
+    let isAuthoritative: Bool
     /// 该 Agent 原始数据本身的时间；与应用发起同步的时间区分开。
     let updatedAt: Date?
     /// 非致命的提示（例如联网失败回退、需登录），展示在详情页。
@@ -59,6 +61,7 @@ struct AgentUsage: Identifiable, Sendable, Equatable {
         subtitle: String,
         source: String,
         needsNetwork: Bool = false,
+        isAuthoritative: Bool = true,
         updatedAt: Date? = nil,
         note: String? = nil
     ) {
@@ -70,6 +73,7 @@ struct AgentUsage: Identifiable, Sendable, Equatable {
         self.subtitle = subtitle
         self.source = source
         self.needsNetwork = needsNetwork
+        self.isAuthoritative = isAuthoritative
         self.updatedAt = updatedAt
         self.note = note
     }

@@ -182,6 +182,7 @@ final class UsageStore: ObservableObject {
     private func evaluateAlerts(for agents: [AgentUsage]) {
         guard alertsEnabled else { return }
         for agent in agents {
+            guard agent.isAuthoritative else { continue }
             guard let percent = agent.worstPercent else { continue }
             if percent >= alertThreshold {
                 if !alertedAgents.contains(agent.id) {

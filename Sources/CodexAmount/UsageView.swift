@@ -302,7 +302,14 @@ struct UsageView: View {
                                         Text("自动识别").font(.system(size: 11))
                                             .foregroundStyle(.secondary)
                                     }
+                                    Text(agent.isAuthoritative ? "官方实时" : "备用数据")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(agent.isAuthoritative ? Palette.ok : Palette.warn)
                                 }
+                            } else {
+                                Text(agent.isAuthoritative ? "官方实时" : "备用数据")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(agent.isAuthoritative ? Palette.ok : Palette.warn)
                             }
                             Text(agent.subtitle)
                                 .font(.system(size: 12))

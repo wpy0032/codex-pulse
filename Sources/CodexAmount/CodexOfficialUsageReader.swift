@@ -7,6 +7,17 @@ import Darwin
 /// Agent Pulse 只接收本次请求返回的额度字段。
 struct CodexOfficialUsageReader: Sendable {
     func read() async -> CodexOfficialSnapshot? {
+        if let live = await liveSnapshot() {
+            Self.saveCache(live)
+            return live
+        }
+
+        // App Server 的启动/联网可能偶发超时。展示最近一次官方成功结果，
+        // 并在详情页明确标注时间，避免界面退化成没有含义的“快照”。
+        return Self.loadCache()
+    }
+
+    private func liveSnapshot() async -> CodexOfficialSnapshot? {
         guard let responses = await CodexAppServerClient.request(
             methods: ["account/rateLimits/read", "account/usage/read"]
         ) else {
@@ -47,6 +58,23 @@ struct CodexOfficialUsageReader: Sendable {
             dailyTokens: daily,
             fetchedAt: Date()
         )
+    }
+
+    private static let cacheKey = "agentpulse.codex.officialUsage.v1"
+    private static let cacheMaxAge: TimeInterval = 7 * 24 * 60 * 60
+
+    private static func saveCache(_ snapshot: CodexOfficialSnapshot) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        UserDefaults.standard.set(data, forKey: cacheKey)
+    }
+
+    private static func loadCache() -> CodexOfficialSnapshot? {
+        guard let data = UserDefaults.standard.data(forKey: cacheKey),
+              let snapshot = try? JSONDecoder().decode(CodexOfficialSnapshot.self, from: data),
+              Date().timeIntervalSince(snapshot.fetchedAt) <= cacheMaxAge else {
+            return nil
+        }
+        return snapshot.withCachedStatus()
     }
 
     private static func windows(from limits: RateLimitSnapshot) -> [CodexOfficialWindow] {
@@ -95,7 +123,7 @@ struct CodexOfficialUsageReader: Sendable {
     }()
 }
 
-struct CodexOfficialSnapshot: Sendable {
+struct CodexOfficialSnapshot: Codable, Sendable {
     let windows: [CodexOfficialWindow]
     let planType: String?
     let hasCredits: Bool?
@@ -104,9 +132,46 @@ struct CodexOfficialSnapshot: Sendable {
     let peakDailyTokens: Int?
     let dailyTokens: [DailyTokenUsage]
     let fetchedAt: Date
+    let isCached: Bool
+
+    init(
+        windows: [CodexOfficialWindow],
+        planType: String?,
+        hasCredits: Bool?,
+        creditBalance: String?,
+        lifetimeTokens: Int?,
+        peakDailyTokens: Int?,
+        dailyTokens: [DailyTokenUsage],
+        fetchedAt: Date,
+        isCached: Bool = false
+    ) {
+        self.windows = windows
+        self.planType = planType
+        self.hasCredits = hasCredits
+        self.creditBalance = creditBalance
+        self.lifetimeTokens = lifetimeTokens
+        self.peakDailyTokens = peakDailyTokens
+        self.dailyTokens = dailyTokens
+        self.fetchedAt = fetchedAt
+        self.isCached = isCached
+    }
+
+    func withCachedStatus() -> CodexOfficialSnapshot {
+        CodexOfficialSnapshot(
+            windows: windows,
+            planType: planType,
+            hasCredits: hasCredits,
+            creditBalance: creditBalance,
+            lifetimeTokens: lifetimeTokens,
+            peakDailyTokens: peakDailyTokens,
+            dailyTokens: dailyTokens,
+            fetchedAt: fetchedAt,
+            isCached: true
+        )
+    }
 }
 
-struct CodexOfficialWindow: Sendable {
+struct CodexOfficialWindow: Codable, Sendable {
     let name: String
     let usedPercent: Double
     let resetsAt: Date?
@@ -184,7 +249,8 @@ private enum CodexAppServerClient {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
 
-        let collector = ResponseCollector(expectedIDs: Set(methods.indices.map { $0 + 2 }))
+        let methodIDs = Set(methods.indices.map { $0 + 2 })
+        let collector = ResponseCollector(expectedIDs: methodIDs.union([1]))
         output.fileHandleForReading.readabilityHandler = { handle in
             collector.append(handle.availableData)
         }
@@ -204,7 +270,7 @@ private enum CodexAppServerClient {
                     "clientInfo": [
                         "name": "agent-pulse",
                         "title": "Agent Pulse",
-                        "version": "1.0.3"
+                        "version": "1.0.4"
                     ],
                     "capabilities": [
                         "experimentalApi": true,
@@ -218,14 +284,22 @@ private enum CodexAppServerClient {
             ],
             to: input.fileHandleForWriting
         )
-        Thread.sleep(forTimeInterval: 0.25)
+        // 等初始化响应后再发送 initialized，避免慢机器上 0.25 秒固定延迟不够，
+        // 导致请求被 App Server 丢弃，随后错误回退到本地快照。
+        guard collector.waitForResponse(id: 1, timeout: 8) else {
+            output.fileHandleForReading.readabilityHandler = nil
+            input.fileHandleForWriting.closeFile()
+            if process.isRunning { process.terminate() }
+            process.waitUntilExit()
+            return nil
+        }
         writeLine(["method": "initialized"], to: input.fileHandleForWriting)
-        Thread.sleep(forTimeInterval: 0.25)
+        Thread.sleep(forTimeInterval: 0.05)
         for (index, method) in methods.enumerated() {
             writeLine(["id": index + 2, "method": method], to: input.fileHandleForWriting)
         }
 
-        _ = collector.wait(timeout: 15)
+        _ = collector.wait(timeout: 25)
         output.fileHandleForReading.readabilityHandler = nil
         input.fileHandleForWriting.closeFile()
         if process.isRunning { process.terminate() }
@@ -311,6 +385,18 @@ private final class ResponseCollector: @unchecked Sendable {
 
     func wait(timeout: TimeInterval) -> Bool {
         semaphore.wait(timeout: .now() + timeout) == .success
+    }
+
+    func waitForResponse(id: Int, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            lock.lock()
+            let received = responses[id] != nil
+            lock.unlock()
+            if received { return true }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return false
     }
 
     func snapshot() -> [Int: Data] {

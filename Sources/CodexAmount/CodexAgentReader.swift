@@ -59,15 +59,23 @@ struct CodexAgentReader: AgentUsageReader {
             )
         }
 
-        let tokenText: String
+        var tokenParts: [String] = []
         if let lifetimeTokens = snapshot.lifetimeTokens {
-            let current = localSnapshot?.tokens.map { " · 当前会话 \(Self.tokenShort($0.totalTokens))" } ?? ""
-            tokenText = "累计 Token \(Self.tokenShort(lifetimeTokens))\(current)"
-        } else if let localTokens = localSnapshot?.tokens {
-            tokenText = "Token 用量 · 当前会话 \(Self.tokenShort(localTokens.totalTokens))"
-        } else {
-            tokenText = "官方 Token 用量"
+            tokenParts.append("累计 Token \(Self.tokenShort(lifetimeTokens))")
         }
+        if let peakDailyTokens = snapshot.peakDailyTokens {
+            tokenParts.append("日峰值 \(Self.tokenShort(peakDailyTokens))")
+        }
+        if let localTokens = localSnapshot?.tokens {
+            tokenParts.append("当前会话 \(Self.tokenShort(localTokens.totalTokens))")
+        }
+        let tokenText = tokenParts.isEmpty ? "官方 Token 用量" : tokenParts.joined(separator: " · ")
+        let source = snapshot.isCached
+            ? "Codex App Server（最近成功缓存）"
+            : "Codex App Server（官方额度 + 用量）"
+        let note = snapshot.isCached
+            ? "官方服务暂时没有响应；当前展示最近一次成功同步的官方数据（\(Self.dataTime(snapshot.fetchedAt))），恢复后会自动更新。"
+            : "额度和累计 Token 来自 Codex 官方 App Server；当前会话 Token 仅作辅助参考。"
 
         return AgentUsage(
             id: .codex,
@@ -75,18 +83,19 @@ struct CodexAgentReader: AgentUsageReader {
             planAutoDetected: snapshot.planType != nil,
             quotas: quotas,
             subtitle: tokenText,
-            source: "Codex App Server（官方额度 + 用量）",
+            source: source,
+            isAuthoritative: !snapshot.isCached,
             updatedAt: snapshot.fetchedAt,
-            note: "额度和累计 Token 来自 Codex 官方 App Server；当前会话 Token 仅作辅助参考。"
+            note: note
         )
     }
 
     private static func localUsage(_ snapshot: UsageSnapshot) -> AgentUsage {
         let quotas = snapshot.windows.map { window in
             AgentQuota(
-                name: "最近额度快照 · \(window.name)",
-                usedPercent: nil,
-                detail: "本地会话记录显示已用 \(Self.percentText(window.usedPercent))% · \(Self.resetText(window.resetsAt))",
+                name: "本地额度参考 · \(window.name)",
+                usedPercent: window.usedPercent,
+                detail: "最近一次 Codex 会话记录已用 \(Self.percentText(window.usedPercent))% · \(Self.resetText(window.resetsAt))",
                 creditsText: nil
             )
         }
@@ -101,8 +110,9 @@ struct CodexAgentReader: AgentUsageReader {
             quotas: quotas,
             subtitle: tokenText,
             source: "~/.codex/sessions（本地备用快照）",
+            isAuthoritative: false,
             updatedAt: snapshot.recordedAt,
-            note: "暂时无法连接 Codex 官方 App Server；当前数据来自本地会话快照，仅供参考，不参与菜单栏告警。"
+            note: "官方服务暂时没有响应；当前显示最近一次 Codex 会话记录的额度和 Token，仅供参考，恢复连接后会自动替换为官方数据。"
         )
     }
 
@@ -123,6 +133,10 @@ struct CodexAgentReader: AgentUsageReader {
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "EEEE HH:mm 重置"
         return formatter.string(from: date)
+    }
+
+    private static func dataTime(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .shortened)
     }
 
     private static func percentText(_ percent: Double) -> String {
